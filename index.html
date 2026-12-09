@@ -2519,12 +2519,14 @@ const blank = () => ({v:1, script:"tb", onlyScript:true, custom:[], n:0, phase:"
 let dbDoc = null, saveTimer = null;
 function lsGet(){ try{ return JSON.parse(localStorage.getItem("grimoire") || "null"); }catch(e){ return null; } }
 function lsSet(v){ try{ localStorage.setItem("grimoire", JSON.stringify(v)); return true; }catch(e){ return false; } }
-const offNet = () => DEMO && !(S && S.sim); // Testaufbau ohne Netz, Simulation mit Netz
+const offNet = () => DEMO && !(S && S.sim); // Testaufbau und Simulation ohne PC: ohne Netz. Simulation mit PC: mit Netz und Bots
+const isSim = () => DEMO && !!S && !!(S.sim || S.simLocal);
 let DEMO = false; try{ DEMO = !!localStorage.getItem("grimoireDemo"); }catch(_){}
 function save(){
+  simFill();
   track();
   netSync();
-  if (DEMO){ try{ localStorage.setItem("grimoireDemo", JSON.stringify(S)); }catch(_){} setSaved("Testaufbau, wird nicht als Spiel gespeichert"); return; }
+  if (DEMO){ try{ localStorage.setItem("grimoireDemo", JSON.stringify(S)); }catch(_){} setSaved(isSim() ? "Simulation, wird nicht als Spiel gespeichert" : "Testaufbau, wird nicht als Spiel gespeichert"); return; }
   lsSet(S);
   clearTimeout(saveTimer);
   setSaved(dbDoc ? "speichert …" : "auf diesem Gerät gespeichert");
@@ -2587,7 +2589,7 @@ function roleMarks(self){
 }
 function roleSelect(id, val, filter, self){
   const groups = ["dorf","aussen","scherge","daemon"], mk = roleMarks(self);
-  return `<select id="${id}"><option value="">–</option>${groups.map(g => `<optgroup label="${TEAMNAME[g]}">${ROLES.filter(r => r.team === g && visible(r) && (!filter || filter(r))).map(r => `<option value="${r.id}" ${r.id === val ? "selected" : ""}>${r.name}${mk[r.id] ? " (" + mk[r.id].join(", ") + ")" : ""}</option>`).join("")}</optgroup>`).join("")}</select>`;
+  return `<select id="${id}"><option value="">–</option>${groups.map(g => `<optgroup label="${TEAMNAME[g]}">${ROLES.filter(r => r.team === g && (visible(r) || r.id === val) && (!filter || filter(r))).map(r => `<option value="${r.id}" ${r.id === val ? "selected" : ""}>${r.name}${visible(r) ? "" : " (nicht im Skript)"}${mk[r.id] ? " (" + mk[r.id].join(", ") + ")" : ""}</option>`).join("")}</optgroup>`).join("")}</select>`;
 }
 function inPlay(){ return new Set(S.players.map(p => p.role)); }
 
@@ -2762,14 +2764,14 @@ function render(){
   document.getElementById("modeBtn").hidden = false;
   renderTabs();
   document.getElementById("phaseLbl").textContent = S.phase === "setup" ? `${scriptOf(S.script || "tb").name} · ${S.players.length ? S.players.length + " Spieler" : "neues Spiel"}` : phaseText() + ` · ${alive().length} von ${S.players.length} leben`;
-  if (DEMO) document.getElementById("phaseLbl").textContent = (S.sim ? "SIMULATION · " : "TESTAUFBAU · ") + document.getElementById("phaseLbl").textContent;
+  if (DEMO) document.getElementById("phaseLbl").textContent = (isSim() ? "SIMULATION · " : "TESTAUFBAU · ") + document.getElementById("phaseLbl").textContent;
   const v = document.getElementById("view");
-  v.innerHTML = (DEMO ? (S.sim ? `<div class="card" style="border-color:var(--evil);margin-bottom:10px;padding:8px 12px"><div class="row" style="justify-content:space-between;align-items:center;flex-wrap:nowrap"><div class="small"><b>🧪 Simulation</b> mit Bot-Spielern. Dein echtes Spiel bleibt unberührt.${S.phase === "setup" ? " 👁 in der Spielerliste zeigt das Handy eines Bots." : ""}</div><button class="btn sm bad" data-act="demoEnd">Beenden</button></div></div>` : `<div class="card" style="border-color:var(--evil);margin-bottom:10px"><div class="row" style="justify-content:space-between;align-items:center"><b>Testaufbau (Blutmond), nur zum Erklären</b><button class="btn bad" data-act="demoEnd">Demo beenden</button></div></div>`) : "") + (S.phase === "setup" && tab === "setup" && !offNet() ? "" : flowBar()) + (tab === "reveal" ? vReveal() : ({grim:vGrim, setup:vSetup, talk:vTalk, vote:vVote, night:vNight, notes:vNotes, sound:vSound, print:vPrint, wiki:() => vErkl() + vWiki(["leitung","basis"])}[tab] || vGrim)());
+  v.innerHTML = (DEMO ? (isSim() ? `<div class="card" style="border-color:var(--evil);margin-bottom:10px;padding:8px 12px"><div class="row" style="justify-content:space-between;align-items:center;flex-wrap:nowrap"><div class="small"><b>🧪 Simulation</b> ${S.sim ? "mit Bot-Spielern" : "mit ausgedachten Spielern"}. Dein echtes Spiel bleibt unberührt.${S.sim && S.phase === "setup" ? " 👁 in der Spielerliste zeigt das Handy eines Bots." : ""}</div><button class="btn sm bad" data-act="demoEnd">Beenden</button></div></div>` : `<div class="card" style="border-color:var(--evil);margin-bottom:10px"><div class="row" style="justify-content:space-between;align-items:center"><b>Testaufbau (Blutmond), nur zum Erklären</b><button class="btn bad" data-act="demoEnd">Demo beenden</button></div></div>`) : "") + (tab === "setup" && guideOn() ? "" : flowBar()) + (tab === "reveal" ? vReveal() : ({grim:vGrim, setup:vSetup, talk:vTalk, vote:vVote, night:vNight, notes:vNotes, sound:vSound, print:vPrint, wiki:() => vErkl() + vWiki(["leitung","basis"])}[tab] || vGrim)());
   hideTip(); tipify(v);
 }
 
 function vGrim(){
-  if (!S.players.length) return `<div class="card"><h2>Noch kein Spiel</h2><p class="small">Der Kasten oben zeigt dir immer den nächsten Schritt. Hier erscheint später der Sitzkreis mit allen Rollen.</p><p class="small">Nur mal schauen, wie es aussieht?</p><button class="btn" data-act="demo">Beispiel mit 8 Spielern laden</button></div>`;
+  if (!S.players.length) return `<div class="card"><h2>Noch kein Spiel</h2><p class="small">Der Kasten oben zeigt dir immer den nächsten Schritt. Hier erscheint später der Sitzkreis mit allen Rollen.</p>${DEMO ? "" : `<p class="small">Erst mal ausprobieren? Die Simulation spielt ein Übungsspiel ${hub() ? "mit 7 Bot-Spielern" : "mit 8 ausgedachten Spielern"} und Rollen aus deinem Skript. Dein echtes Spiel bleibt unberührt.</p><button class="btn" data-act="simGo">Simulation starten</button>`}</div>`;
   const n = S.players.length;
   const seats = S.players.map((p,i) => {
     const a = -Math.PI/2 + 2*Math.PI*i/n, x = 50 + 40*Math.cos(a), y = 50 + 40*Math.sin(a);
@@ -3037,13 +3039,14 @@ function checkWin(){
   else if (alive().length <= 2) S.win = "Böse gewinnt: Nur noch zwei leben.";
   if (S.win) log(S.win);
 }
-function demo(){
-  S = blank();
-  const names = ["Anna","Ben","Cem","Dana","Eli","Finn","Gül","Hanna"];
-  names.forEach(n => S.players.push(newPlayer(n))); renumber();
-  applySetup(true); S.bluffs = ["schlaechter","jungfrau","bibliothekar"];
-  setTag(S.players[4],"hering",true);
-  S.notes = "Beispielspiel. Unter Notizen & Protokoll → Neues Spiel startest du frisch.";
+// Simulation ohne PC: 8 ausgedachte Spieler, Rollen aus dem gewählten Skript
+function simKeep(){ return {script: S.script || "tb", custom: (S.custom || []).slice(), sdef: S.sdef || null, onlyScript: S.onlyScript !== false}; }
+function simLocal(){
+  const keep = simKeep();
+  DEMO = true; S = Object.assign(blank(), keep); S.simLocal = true;
+  ["Anna","Ben","Cem","Dana","Eli","Finn","Gül","Hanna"].forEach(n => S.players.push(newPlayer(n))); renumber();
+  S.notes = "Simulation mit ausgedachten Spielern. Oben auf „Beenden“ tippen, dann ist dein echtes Spiel wieder da.";
+  tab = "setup"; undoReset(); save();
 }
 function demoStart(){
   DEMO = true; S = blank(); S.script = "bmr";
@@ -3057,27 +3060,66 @@ function demoStart(){
 function simStart(){
   if (!hub()) return;
   if (S.room && !DEMO) netStop();
-  DEMO = true; S = blank(); S.sim = true; S.notes = "Simulation mit Bot-Spielern. Oben auf „Simulation beenden“ tippen, dann ist dein echtes Spiel wieder da.";
+  const keep = simKeep();
+  DEMO = true; S = Object.assign(blank(), keep); S.sim = true; S.notes = "Simulation mit Bot-Spielern. Oben auf „Beenden“ tippen, dann ist dein echtes Spiel wieder da.";
   tab = "setup"; undoReset(); save(); setTimeout(() => { roomOpen(); render(); }, 900); // kurz warten, bis der Server das echte Spiel losgelassen hat
 }
 function demoEnd(){
+  const sim = isSim();
   if (S.sim){ roomClose(); }
   DEMO = false; try{ localStorage.removeItem("grimoireDemo"); }catch(_){}
-  S = lsGet() || blank(); tab = "wiki"; setSaved("Testaufbau beendet"); undoReset(); undoLoad();
+  S = lsGet() || blank(); tab = sim ? "setup" : "wiki"; setSaved(sim ? "Simulation beendet" : "Testaufbau beendet"); undoReset(); undoLoad();
 }
-function draw(){
-  const n = S.players.length, d = DIST[n]; if (!d){ alertBox("Zufällig ziehen geht für 5 bis 15 Spieler."); return; }
-  const ids = scriptRoleIds(), pool = t => ROLES.filter(r => r.team === t && ids.includes(r.id)).sort(() => Math.random() - .5);
+// Zufällig, aber passend: richtige Anzahl je Rollentyp, Rollen, die den Aufbau ändern, sind eingerechnet, keine Rolle doppelt
+const DRAWSKIP = new Set(["legion","lil_monsta","lord_typhon","kazali","beschwoerer","kopfgeldjaeger"]); // verlangen Sonderaufbau, nur wenn nichts anderes geht
+const NEEDS = {chorknabe:"koenig", jaeger:"burgfraeulein"}; // kommt nur zusammen ins Spiel
+const mix = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+function deal(quiet){
+  const n = S.players.length, d = DIST[n];
+  const fail = t => { if (!quiet) alertBox(t); return false; };
+  if (!d) return fail("Zufällig verteilen geht für 5 bis 15 Spieler.");
+  const ids = scriptRoleIds();
+  const pool = t => { const all = mix(ROLES.filter(r => r.team === t && ids.includes(r.id)).map(r => r.id)); const easy = all.filter(id => !DRAWSKIP.has(id)); return easy.length ? [...easy, ...all.filter(id => DRAWSKIP.has(id))] : all; };
   const dem = pool("daemon").slice(0, d[3]), min = pool("scherge").slice(0, d[2]);
-  const mods = {baron:2, fang_gu:1, vigormortis:-1, pate: Math.random() < .5 ? 1 : -1};
-  let out = d[1]; [...dem, ...min].forEach(r => { if (mods[r.id]) out += mods[r.id]; }); out = Math.max(0, out);
+  if (dem.length < d[3] || min.length < d[2]) return fail("Das Skript hat nicht genug Schergen oder Dämonen für " + n + " Spieler.");
+  let out = d[1];
+  [...dem, ...min].forEach(id => { const m = DISTMOD[id]; if (m) out += m[1] === "±1" ? (Math.random() < .5 ? 1 : -1) : m[1]; });
+  const outPool = pool("aussen"); out = Math.max(0, Math.min(out, outPool.length));
   const tf = n - d[2] - d[3] - out;
-  const roles = [...dem, ...min, ...pool("aussen").slice(0, out), ...pool("dorf").slice(0, tf)].map(r => r.id);
-  if (roles.length < n || tf < 0){ alertBox("Das Skript hat nicht genug Rollen für diese Verteilung."); return; }
-  roles.sort(() => Math.random() - .5);
-  S.players.forEach((p,i) => { p.role = roles[i]; p.believes = "";
-    if (BELIEVER[p.role]){ const free = pool(BELIEVER[p.role]).filter(r => !roles.includes(r.id)); p.believes = (free[0] || dem[0] || {}).id || ""; } });
-  log(`Rollen zufällig gezogen (${scriptOf(S.script).name})`);
+  let outs = outPool.slice(0, out), dorfPool = pool("dorf"), dorfs = dorfPool.slice(0, tf);
+  if (tf < 0 || dorfs.length < tf) return fail("Das Skript hat nicht genug Rollen für diese Verteilung.");
+  // Paare: Chorknabe nur mit König, Jäger nur mit Burgfräulein
+  Object.entries(NEEDS).forEach(([a, b]) => {
+    const list = dorfs.includes(a) ? dorfs : null; if (!list) return;
+    const has = dorfs.includes(b) || outs.includes(b);
+    if (has) return;
+    const bTeam = (R[b] || {}).team, swapIn = bTeam === "aussen" ? outs : dorfs;
+    if (ids.includes(b) && swapIn.length > (swapIn === dorfs ? 1 : 0)){ const k = swapIn.findIndex(x => x !== a && !Object.values(NEEDS).includes(x)); if (k >= 0){ swapIn[k] = b; return; } }
+    const alt = dorfPool.find(x => !dorfs.includes(x) && !NEEDS[x]); dorfs[dorfs.indexOf(a)] = alt || a;
+  });
+  const roles = mix([...dem, ...min, ...outs, ...dorfs]);
+  // Marionette sitzt neben dem Dämon
+  const mi = roles.indexOf("marionette");
+  if (mi >= 0){ const di = roles.indexOf(dem[0]), nb = (di + 1) % n; if (Math.abs(mi - di) !== 1 && Math.abs(mi - di) !== n - 1) [roles[mi], roles[nb]] = [roles[nb], roles[mi]]; }
+  const taken = new Set(roles);
+  S.players.forEach((p, i) => { p.role = roles[i]; p.believes = "";
+    if (BELIEVER[p.role]){ const free = pool(BELIEVER[p.role]).filter(id => !taken.has(id)); p.believes = free[0] || ""; if (p.believes) taken.add(p.believes); } });
+  S.bluffs = ["", "", ""]; pickBluffs();
+  log(`Rollen zufällig verteilt (${scriptOf(S.script).name})`);
+  return true;
+}
+function draw(){ deal(false); }
+// Drei gute Rollen, die keiner hat und keiner zu sein glaubt
+function pickBluffs(){
+  const used = inPlay(), believed = S.players.filter(p => BELIEVER[p.role]).map(p => p.believes);
+  S.bluffs = ROLES.filter(r => r.team === "dorf" && scriptRoleIds().includes(r.id) && !used.has(r.id) && !believed.includes(r.id)).map(r => r.id);
+  S.bluffs = [...mix(S.bluffs).slice(0, 3), "", "", ""].slice(0, 3);
+}
+// Simulation: Rollen verteilt die App selbst, sobald genug Spieler da sind oder das Skript wechselt
+function simFill(){
+  if (!isSim() || S.phase !== "setup" || !DIST[S.players.length]) return;
+  const ids = scriptRoleIds();
+  if (S.players.some(p => !p.role || !ids.includes(p.role))) deal(true);
 }
 function applySetup(shuffle){
   const su = SETUPS.find(s => s.n === S.players.length); if (!su) return;
@@ -3108,7 +3150,7 @@ document.addEventListener("click", async e => {
     case "wakeDone": { S.wake = S.wake || {}; (S.wake[t.dataset.n] = S.wake[t.dataset.n] || {})[t.dataset.k] = true; break; }
     case "goReveal": tab = "reveal"; break;
     case "exportLog": downloadText("spielverlauf-" + new Date().toISOString().slice(0, 10) + ".txt", timelineText()); return;
-    case "demo": demo(); break;
+    case "simGo": hub() ? simStart() : simLocal(); break;
     case "demoStart": demoStart(); break;
     case "demoEnd": { const real = !!S.sim; demoEnd(); if (real && S.room && hub()) netHost(); return render(); }
     case "simStart": simStart(); break;
@@ -3124,7 +3166,7 @@ document.addEventListener("click", async e => {
       box.innerHTML = `<div class="hint">${svg ? `<div class="qr">${svg}</div>` : ""}<input type="text" readonly value="${esc(url)}" style="width:100%;margin-top:8px" id="shareUrl" aria-label="Link zum Aufbau"><div class="row" style="margin-top:6px"><button class="btn sm" data-act="copyShare">Link kopieren</button><span class="small muted">Nach jedem Morgen neu zeigen, dann sehen alle die neuen Toten.</span></div></div>`; return; }
     case "copyShare": { const el = document.getElementById("shareUrl"); try{ await navigator.clipboard.writeText(el.value); t.textContent = "Kopiert"; }catch(_){ el.select(); } return; }
     case "shuffle": applySetup(true); break;
-    case "autoBluff": { const used = inPlay(); const drunkB = S.players.filter(p => BELIEVER[p.role]).map(p => p.believes); const pool = ROLES.filter(r => r.team === "dorf" && scriptRoleIds().includes(r.id) && !used.has(r.id) && !drunkB.includes(r.id)).sort(() => Math.random() - .5); S.bluffs = pool.slice(0,3).map(r => r.id); break; }
+    case "autoBluff": pickBluffs(); break;
     case "startAnyway": log("Start trotz Aufbau-Fehlern: " + setupIssues().filter(x => x.lvl === "err").map(x => x.t).join(" ")); // fallthrough
     case "start": if (S.phase !== "setup") return; if (S.players.some(p => !p.role)) { alertBox("Jeder Spieler braucht eine Rolle."); return; } if (a === "start" && setupIssues().some(x => x.lvl === "err")) { tab = "setup"; break; } autoScene("nacht"); S.phase = "night"; S.n = 1; log("Erste Nacht beginnt"); tab = "night"; if (S.room && !offNet()) S.players.filter(p => (S.room.seats[p.id] || {}).tok).forEach(sendRole); break;
     case "toDay1": autoScene("morgen"); S.phase = "day"; S.n = 1; S.dawn = "Tag 1: Niemand ist gestorben."; log("Tag 1 beginnt"); tab = S.talk === "nacht" ? "vote" : "talk"; break;
@@ -4131,20 +4173,21 @@ function inviteBox(id){
   <div class="row" style="margin-top:6px"><button class="btn pri" data-act="roomCopy" data-for="${id}">Link kopieren</button><a class="btn" href="https://wa.me/?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">Per WhatsApp schicken</a></div>
   <p class="small muted" style="margin:6px 0 0">${viaLink() ? "Öffnet die App, wenn sie installiert ist, sonst den Browser. Braucht Internet." : "Wer den Link öffnet, muss im selben WLAN oder Hotspot sein wie der PC."}</p></div></div>`;
 }
+const guideOn = () => S.phase === "setup" && (!offNet() || !!S.simLocal); // Testaufbau ohne Anleitung, Simulation ohne PC mit
 function guideCard(){
-  if (S.phase !== "setup" || offNet()) return "";
+  if (!guideOn()) return "";
   const n = S.players.length, ph = S.room ? S.players.filter(hasPhone).length : 0;
   const st = (ok, t, body) => `<li style="margin:6px 0"><b>${ok ? "✓" : "○"} ${t}</b><div class="small">${body}</div></li>`;
   const mode = `<div class="row" style="flex-direction:column;align-items:flex-start;gap:4px;margin-top:4px">
     <label class="chk"><input type="radio" name="talkmode" data-talkmode="tag" ${S.talk !== "nacht" ? "checked" : ""}> Hausregel: Gespräche tagsüber in der Sprechstunde, nachts ist Pause</label>
     <label class="chk"><input type="radio" name="talkmode" data-talkmode="nacht" ${S.talk === "nacht" ? "checked" : ""}> Normal: Nachts weckst du die Spieler, Gespräche und Infos in der Nacht</label></div>`;
-  const sim = hub() && !DEMO ? `<div class="row small" style="margin-top:10px;align-items:center;border-top:1px solid var(--line);padding-top:8px"><span style="flex:1">🧪 Erst allein ausprobieren? Die Simulation füllt den Raum mit 7 Bot-Spielern. Du spielst Spielleiter und kannst jedes Bot-Handy ansehen.</span><button class="btn sm" data-act="simStart">Simulation starten</button></div>` : "";
-  return `<div class="card notip" style="border-color:var(--brass);margin-bottom:10px"><h2 style="margin-top:0">${S.sim ? "So läuft die Simulation" : "So startest du das Spiel"}</h2><ol style="list-style:none;padding-left:0;margin:0">
-  ${!hub() ? st(false, "1. Mit dem PC koppeln", `Starte das Turmuhr-Server-Programm auf dem PC mit den Lautsprechern. Er zeigt einen 6-stelligen Code. Tipp ihn hier ein, dann bekommst du Einladungslink und QR-Code für die Spieler.${pairBox()}`)
+  const sim = !DEMO ? `<div class="row small" style="margin-top:10px;align-items:center;border-top:1px solid var(--line);padding-top:8px"><span style="flex:1">🧪 Erst allein ausprobieren? ${hub() ? "Die Simulation füllt den Raum mit 7 Bot-Spielern. Du spielst Spielleiter und kannst jedes Bot-Handy ansehen." : "Die Simulation spielt ein Übungsspiel mit 8 ausgedachten Spielern."} Die Rollen kommen aus deinem Skript.</span><button class="btn sm" data-act="simGo">Simulation starten</button></div>` : "";
+  return `<div class="card notip" style="border-color:var(--brass);margin-bottom:10px"><h2 style="margin-top:0">${isSim() ? "So läuft die Simulation" : "So startest du das Spiel"}</h2><ol style="list-style:none;padding-left:0;margin:0">
+  ${S.simLocal ? st(true, "1. Spieler einladen", "Fällt in der Simulation weg: Die 8 Spieler sind ausgedacht und haben kein Handy.") : !hub() ? st(false, "1. Mit dem PC koppeln", `Starte das Turmuhr-Server-Programm auf dem PC mit den Lautsprechern. Er zeigt einen 6-stelligen Code. Tipp ihn hier ein, dann bekommst du Einladungslink und QR-Code für die Spieler.${pairBox()}`)
     : st(!!S.room && NET.on, "1. Spielraum öffnen und Einladung teilen" + (viaLink() ? ` <span class="small muted" style="font-weight:400">· PC ${fmtCode(LINK.pc)} <button class="btn sm" data-act="unpair">entkoppeln</button></span>` : ""), S.room ? (NET.on ? "Schick den Link in die Gruppe oder lass den QR-Code scannen:" + inviteBox("roomUrlG") : `<span class="bad">${esc(NET.status || "Raum wird geöffnet …")}</span>`) : `<button class="btn sm pri" data-act="roomOpen">Spielraum öffnen</button>`)}
-  ${st(n >= 5, "2. Spieler treten bei", hub() ? `${n} in der Liste${S.room ? `, ${ph} davon mit Handy` : ""}. Wer beitritt, landet automatisch in der Liste. Wer ohne Handy spielt, trägst du von Hand ein.` : `${n} in der Liste. Ohne Server trägst du alle von Hand ein (unten bei <b>Spieler in Sitzreihenfolge</b>).`)}
+  ${st(n >= 5, "2. Spieler treten bei", S.simLocal ? `${n} ausgedachte Spieler in der Liste. Weitere trägst du unten von Hand ein.` : hub() ? `${n} in der Liste${S.room ? `, ${ph} davon mit Handy` : ""}. Wer beitritt, landet automatisch in der Liste. Wer ohne Handy spielt, trägst du von Hand ein.` : `${n} in der Liste. Ohne Server trägst du alle von Hand ein (unten bei <b>Spieler in Sitzreihenfolge</b>).`)}
   ${st(false, "3. Plätze zuordnen", "Sitzreihenfolge wie am Tisch: in der Spielerliste unten links die Platznummer wählen.")}
-  ${st(n > 0 && S.players.every(p => p.role), "4. Rollen verteilen", n >= 5 ? `Die Handys sehen davon noch nichts.<div class="row" style="margin-top:6px"><button class="btn" data-act="draw">Zufällig aus dem Skript ziehen</button>${(S.script || "tb") === "tb" && SETUPS.find(x => x.n === n) ? `<button class="btn" data-act="applySetup">Empfehlung übernehmen</button>` : ""}</div><div class="small muted">Oder selbst in der Spielerliste unten.</div>` : "Sobald mindestens 5 Spieler da sind.")}
+  ${st(n > 0 && S.players.every(p => p.role), "4. Rollen verteilen", n >= 5 ? `${isSim() ? "Macht die Simulation von selbst, auch nach einem Skriptwechsel." : S.room ? "Die Handys sehen davon noch nichts." : ""} Zufällig, aber passend zum Skript: richtige Anzahl je Rollentyp, Baron und Co. eingerechnet.<div class="row" style="margin-top:6px"><button class="btn" data-act="draw">${S.players.every(p => p.role) ? "Neu mischen" : "Rollen zufällig verteilen"}</button>${(S.script || "tb") === "tb" && SETUPS.find(x => x.n === n) ? `<button class="btn" data-act="applySetup">Empfehlung übernehmen</button>` : ""}</div><div class="small muted">Oder selbst in der Spielerliste unten.</div>` : "Sobald mindestens 5 Spieler da sind.")}
   ${st(!!S.talkSet, "5. Spielmodus wählen", mode)}
   ${st(false, "6. Erste Nacht beginnen", n < 5 || !S.players.every(p => p.role) ? "Sobald alle Spieler da sind und eine Rolle haben." : `${S.room ? "Erst jetzt bekommt jedes zugeordnete Handy seine eigene Rolle, und nur die." : ""}${issuesCard(setupIssues())}<div class="row" style="margin-top:8px">${setupIssues().some(x => x.lvl === "err") ? `<button class="btn" disabled>Erst die Fehler beheben</button>${holdBtn("Trotzdem starten", "startAnyway", "bad")}` : holdBtn("Erste Nacht beginnen", "start")}</div>`)}
   </ol>${sim}</div>`;
@@ -4532,7 +4575,7 @@ function nextStep(){
     if (!ps.length) return hub() ? {t:"Spieler einladen", d: S.room ? "Teile den Einladungslink, die Spieler landen automatisch in der Liste." : "Raum wird geöffnet …", b:`<button class="btn pri" data-tab="setup">Einladung zeigen</button>`} : {t:"Mit dem PC koppeln", d:"Code vom PC eingeben, dann bekommst du den Einladungslink. Ohne PC: Spieler von Hand eintragen.", b:`<button class="btn pri" data-act="goPair">Code eingeben</button>`};
     if (!hub() && ps.length < 5) return {t:"Mit dem PC koppeln", d:"Code vom PC eingeben, dann bekommst du Einladungslink und QR-Code. Ohne PC: Spieler von Hand eintragen.", b:`<button class="btn pri" data-act="goPair">Code eingeben</button>`};
     if (ps.length < 5) return {t:"Auf Spieler warten", d:`${ps.length} von mindestens 5.${S.room ? " Einladungslink und QR-Code stehen unter Aufbau." : ""}`, b:`<button class="btn pri" data-tab="setup">${S.room ? "Einladung zeigen" : "Zum Aufbau"}</button>`};
-    if (ps.some(p => !p.role)) return {t:"Rollen verteilen", d:`${ps.filter(p => !p.role).length} Spieler ohne Rolle.`, b:`<button class="btn pri" data-act="draw">Zufällig aus dem Skript ziehen</button><button class="btn" data-tab="setup">Selbst verteilen</button>`};
+    if (ps.some(p => !p.role)) return {t:"Rollen verteilen", d:`${ps.filter(p => !p.role).length} Spieler ohne Rolle.`, b:`<button class="btn pri" data-act="draw">Rollen zufällig verteilen</button><button class="btn" data-tab="setup">Selbst verteilen</button>`};
     const is = setupIssues(), e = is.filter(x => x.lvl === "err");
     if (e.length) return {t:`Aufbau prüfen: ${e.length} Fehler`, d: e[0].t, b:`<button class="btn pri" data-tab="setup">Ansehen</button>`, bad:true};
     if (ps.length >= 7 && S.bluffs.filter(Boolean).length < 3) return {t:"Bluffs für den Dämon", d:"Drei gute Rollen, die keiner hat.", b:`<button class="btn pri" data-act="autoBluff">Automatisch wählen</button>`};
@@ -4562,7 +4605,7 @@ function nextStep(){
   return {t:`Nacht ${S.n}: Morgen`, d:`Tote: ${[...S._res.deaths, ...(S._manual || [])].map(nm).join(", ") || "niemand"}. ${normal ? "Infos beim Wecken geben, dann" : "Infos stehen für die Sprechstunde bereit, dann"} den Tag beginnen.`, b: holdBtn(`Tag ${S.n} beginnen`, "dawn")};
 }
 function flowBar(){
-  if (!S || (DEMO && !S.sim && !S.players.length)) return "";
+  if (!S || (DEMO && !isSim() && !S.players.length)) return "";
   const x = nextStep(), u = UNDO[UNDO.length - 1];
   x.b = x.b.replace(new RegExp(`<button class="btn[^"]*" data-tab="${tab}">[^<]*</button>`, "g"), "");
   if (tab === "night") x.b = x.b.replace(/<button class="btn" data-act="wakeDone"[^>]*>[^<]*<\/button>/, "");
